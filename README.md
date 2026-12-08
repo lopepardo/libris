@@ -66,6 +66,24 @@ Qué mueve la cifra:
 - **El NAT gateway que se evitó costaría unos 33 USD más** (0,045 USD/h), sin contar el tráfico procesado.
 - **Cuesta lo mismo con o sin tráfico.** El balanceador y la base de datos se pagan por hora, así que la forma de ahorrar es destruir la pila cuando no se use (ver el runbook).
 
+### ¿Y si fuera en EC2?
+
+Comparación con los mismos supuestos (us-east-1, 730 h/mes, poco tráfico, precios de lista). EC2 on-demand: `t4g.micro` 0,0084 USD/h (1 GiB) y `t4g.small` 0,0168 USD/h (2 GiB); EBS gp3 a 0,08 USD/GB-mes y snapshots a 0,05 USD/GB-mes.
+
+| Escenario                                                        | Qué cambia frente a la pila actual                                                         | USD/mes |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------- |
+| Pila actual (ECS Fargate)                                        | —                                                                                          | ~50     |
+| A. EC2 detrás del ALB, con RDS                                   | Fargate (~7,2) → `t4g.micro` (~6,1) + 8 GB de EBS (~0,6); mismas 3 IPv4                    | ~51     |
+| B. EC2 con nginx y RDS, sin ALB                                  | Sin balanceador (~17) ni sus 2 IPv4 (~7,3)                                                 | ~27     |
+| C. Todo en una EC2 (nginx + API + PostgreSQL con Docker Compose) | Sin ALB ni RDS: `t4g.small` (~12,3) + 20 GB de EBS (~1,6) + 1 IPv4 (~3,7) + snapshots (~1) | ~20     |
+
+Qué muestra la comparación:
+
+- **Fargate y EC2 cuestan casi lo mismo a este tamaño** (~7 USD contra ~7). Lo que encarece la pila es lo gestionado: el balanceador, RDS y las IPv4 públicas.
+- **Una sola EC2 cuesta unos 2/5 de la pila actual**, pero pasa a ser trabajo propio lo que hoy resuelve AWS: backups y su restauración, parches del sistema operativo y de PostgreSQL, TLS (p. ej., Let's Encrypt) y despliegues sin el rollback automático del circuit breaker. Además, la instancia es un punto único de falla, base de datos incluida.
+- **Escalar devuelve al costo actual.** Con más de una instancia vuelven a hacer falta un balanceador y una base fuera de la máquina (escenario A, unos 10 USD más por cada instancia extra con un Auto Scaling Group). Ahí EC2 y ECS cuestan lo mismo y ECS ahorra operación.
+- **Por qué ECS aquí:** el objetivo era practicar una entrega completa (despliegue gradual con rollback, migraciones como tarea aparte, OIDC), no minimizar el costo de dos tablas. Para un producto real de este tamaño, empezar con el escenario C o B y pasar a A/ECS cuando haga falta alta disponibilidad o más de una instancia es igual de válido: es la misma "escalera de evolución" de la plantilla, aplicada a la infraestructura.
+
 ## Hoja de ruta
 
 - HTTPS con dominio y certificado de ACM
